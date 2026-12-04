@@ -9,10 +9,12 @@ namespace LibraryApi.Controllers;
 public class MembersController : ControllerBase
 {
     private readonly IMemberService _memberService;
+    private readonly ILoanService _loanService;
 
-    public MembersController(IMemberService memberService)
+    public MembersController(IMemberService memberService, ILoanService loanService)
     {
         _memberService = memberService;
+        _loanService = loanService;
     }
 
     [HttpGet]
@@ -30,6 +32,16 @@ public class MembersController : ControllerBase
             return NotFound(new { message = $"Member with ID {id} was not found." });
 
         return Ok(member);
+    }
+
+    [HttpGet("{id:int}/loans")]
+    public async Task<ActionResult<IEnumerable<LoanResponseDto>>> GetMemberLoans(int id)
+    {
+        var (memberFound, loans) = await _loanService.GetLoansByMemberAsync(id);
+        if (!memberFound)
+            return NotFound(new { message = $"Member with ID {id} was not found." });
+
+        return Ok(loans);
     }
 
     [HttpPost]

@@ -15,8 +15,12 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // Register Service Layer via Dependency Injection
 builder.Services.AddScoped<IBookService, BookService>();
 builder.Services.AddScoped<IMemberService, MemberService>();
+builder.Services.AddScoped<ILoanService, LoanService>();
+builder.Services.AddExceptionHandler<LibraryApi.Middleware.GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 var app = builder.Build();
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {

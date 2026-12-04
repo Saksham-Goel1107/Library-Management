@@ -14,12 +14,42 @@ public class BookService : IBookService
         _db = db;
     }
 
-    public async Task<IEnumerable<BookResponseDto>> GetAllAsync()
+    public async Task<PagedResult<BookResponseDto>> GetAllAsync(string? author, bool? available, int page, int pageSize)
     {
-        return await _db.Books
-            .AsNoTracking()
+        page = page < 1 ? 1 : page;
+        pageSize = pageSize is < 1 or > 100 ? 10 : pageSize;
+
+        var query = _db.Books.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(author))
+        {
+            var term = author.Trim().ToLower();
+            query = query.Where(b => b.Author.ToLower().Contains(term));
+        }
+
+        if (available.HasValue)
+        {
+            query = available.Value
+                ? query.Where(b => b.AvailableCopies > 0)
+                : query.Where(b => b.AvailableCopies == 0);
+        }
+
+        var totalCount = await query.CountAsync();
+
+        var items = await query
+            .OrderBy(b => b.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(b => MapToDto(b))
             .ToListAsync();
+
+        return new PagedResult<BookResponseDto>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
     }
 
     public async Task<BookResponseDto?> GetByIdAsync(int id)

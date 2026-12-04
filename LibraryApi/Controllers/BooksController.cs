@@ -16,10 +16,14 @@ public class BooksController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<BookResponseDto>>> GetAll()
+    public async Task<ActionResult<PagedResult<BookResponseDto>>> GetAll(
+        [FromQuery] string? author,
+        [FromQuery] bool? available,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10)
     {
-        var books = await _bookService.GetAllAsync();
-        return Ok(books);
+        var result = await _bookService.GetAllAsync(author, available, page, pageSize);
+        return Ok(result);
     }
 
     [HttpGet("{id:int}")]
