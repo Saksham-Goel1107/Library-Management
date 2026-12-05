@@ -148,4 +148,39 @@ public class LoanService : ILoanService
 
         return (true, loans);
     }
+
+    public async Task<IEnumerable<OverdueLoanResponseDto>> GetOverdueLoansAsync()
+    {
+        var now = DateTime.UtcNow;
+
+        var overdueLoans = await _db.Loans
+            .AsNoTracking()
+            .Where(l => l.ReturnedOn == null && l.DueOn < now)
+            .OrderBy(l => l.DueOn)
+            .Select(l => new
+            {
+                l.Id,
+                l.BookId,
+                BookTitle = l.Book.Title,
+                l.MemberId,
+                MemberName = l.Member.FullName,
+                MemberEmail = l.Member.Email,
+                l.BorrowedOn,
+                l.DueOn
+            })
+            .ToListAsync();
+
+        return overdueLoans.Select(l => new OverdueLoanResponseDto
+        {
+            LoanId = l.Id,
+            BookId = l.BookId,
+            BookTitle = l.BookTitle,
+            MemberId = l.MemberId,
+            MemberName = l.MemberName,
+            MemberEmail = l.MemberEmail,
+            BorrowedOn = l.BorrowedOn,
+            DueOn = l.DueOn,
+            DaysOverdue = Math.Max(1, (int)Math.Ceiling((now - l.DueOn).TotalDays))
+        });
+    }
 }

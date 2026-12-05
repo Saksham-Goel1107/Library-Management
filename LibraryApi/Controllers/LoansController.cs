@@ -40,4 +40,11 @@ public class LoansController : ControllerBase
 
         return Ok(data);
     }
+
+    [HttpGet("overdue")]
+    public async Task<ActionResult<IEnumerable<OverdueLoanResponseDto>>> GetOverdueLoans()
+    {
+        var overdue = await _loanService.GetOverdueLoansAsync();
+        return Ok(overdue);
+    }
 }

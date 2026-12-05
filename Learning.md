@@ -2,38 +2,33 @@
 
 ## day 1 - level 1
 
-since i mostly worked with node and javascript before, c# felt very strict at first. today i learned how a .net web api works in Program.cs. basically there are two parts, first you register services like controllers and swagger in builder.Services, and then after builder.Build() you set up the pipeline for incoming requests. i also learned how CreatedAtAction automatically sends a 201 status with the Location header so we dont have to return it manually.
+since i mostly worked with node and javascript before, c# felt pretty strict at first. today i figured out how Program.cs actually runs a .net web api. basically it splits into two parts: first you register things like controllers and swagger in builder.Services, and after builder.Build() you set up the request pipeline. also saw that CreatedAtAction automatically sends back a 201 with the Location header so we dont have to build it manually.
 
-the hardest error today was setting up swagger. my laptop has .net 10 installed instead of .net 8, and the template already came with Microsoft.AspNetCore.OpenApi instead of swagger ui. when i installed Swashbuckle.AspNetCore it gave a NU1107 version conflict error because both packages wanted different versions of Microsoft.OpenApi. took me a bit to read the error properly and realize they were clashing, so i removed Microsoft.AspNetCore.OpenApi using dotnet remove package and wired UseSwaggerUI() manually.
+biggest headache today was getting swagger to work. i have .net 10 installed on my laptop instead of .net 8, and the default template comes with Microsoft.AspNetCore.OpenApi instead of swagger ui. when i added Swashbuckle.AspNetCore it threw a NU1107 version conflict because both packages wanted different versions of Microsoft.OpenApi. took me a bit to read the error properly and realize they were clashing, so i just removed Microsoft.AspNetCore.OpenApi and wired UseSwaggerUI() myself. also when -f net8.0 failed earlier i didnt notice cd LibraryApi failed too and accidentially ran git init in the parent folder, had to delete .git and clean it up.
 
-i used the official microsoft learn docs for asp.net core web api (https://learn.microsoft.com/en-us/aspnet/core/web-api/) and the swashbuckle getting started guide (https://learn.microsoft.com/en-us/aspnet/core/tutorials/getting-started-with-swashbuckle), plus dotnet cli help commands. the controller docs helped the most for checking which return types give 204 vs 400 vs 404.
-
-if i started today again, i would check which dotnet sdk version is installed first before running template commands. when -f net8.0 failed, i didnt notice cd LibraryApi also failed and accidentially ran git init in the parent folder, so i had to delete .git and clean it up.
-
-right now everything is stored in a static list in memory with lock, so all books disappear when i restart the server. still a bit unsure how asp.net core manages service lifetimes like AddScoped vs AddSingleton once we hook up a real database tomorrow.
+mostly used the microsoft learn web api docs (https://learn.microsoft.com/en-us/aspnet/core/web-api/) and swashbuckle setup guide (https://learn.microsoft.com/en-us/aspnet/core/tutorials/getting-started-with-swashbuckle). right now everything is in a static list with lock so all books wipe out when i stop the server, still not totally clear on how AddScoped and AddSingleton work once we add a real database.
 
 
-## day 2 and 3 - level 2
+## day 2 & 3 - level 2
 
-today i moved away from the in-memory list to a real sqlite database using ef core, and split the project properly into controllers, services, and dtos instead of putting everything in one file. learned why we shouldnt return database entities directly from controllers — using separate create, update, and response dtos stops users from sending fake ids on post requests, and data annotations like [Required] and [EmailAddress] automatically return 400 errors. also understood how constructor dependency injection works with AddScoped so each http request gets its own AppDbContext instance.
+moved away from the in-memory list to sqlite with ef core today and split the project into controllers, services, and dtos. at first having separate create, update, and response dtos plus an interface for every service felt like extra boilerplate compared to express, but it makes sense now — dtos stop users from sending fake ids on post requests, and attributes like [Required] and [EmailAddress] handle 400 validation automatically before the controller even runs.
 
-i hit two silly package issues while setting up ef core. first i ran dotnet add package while still sitting in the parent folder instead of inside LibraryApi, so dotnet build kept saying EntityFrameworkCore does not exist. second, once i cd'd into the right folder, nuget tried installing ef core 11.0.0 which just came out for .net 11 and threw a NU1202 compatibility error against my net10.0 project. fixed it by pinning the version with -v 10.0.* and then ran dotnet ef migrations add InitialCreate.
+ran into two dumb package issues while setting up ef core:
+- ran dotnet add package while still sitting in the parent folder instead of inside LibraryApi, so dotnet build kept saying EntityFrameworkCore does not exist
+- once i cd'd into the right folder, nuget tried pulling ef core 11.0.0 (which just came out for .net 11) and gave a NU1202 error against my net10.0 project. pinned it with -v 10.0.* and then ran dotnet ef migrations add InitialCreate.
 
-i used the microsoft learn ef core sqlite getting started docs (https://learn.microsoft.com/en-us/ef/core/get-started/overview/first-app) and the asp.net core dependency injection docs (https://learn.microsoft.com/en-us/aspnet/core/fundamentals/dependency-injection). the ef core guide helped the most for setting up AppDbContext and unique indexes in OnModelCreating.
-
-if i started this level again, i would double check my terminal directory before running dotnet add package commands and pin package versions upfront when using a newer sdk.
-
-having both an interface (IBookService) and a class (BookService) for every service still feels like extra boilerplate right now, though i know it helps for mocking in tests later. also still unsure how ef core handles race conditions if two users try borrowing the last copy of a book at the exact same time.
+followed the ef core sqlite getting started guide (https://learn.microsoft.com/en-us/ef/core/get-started/overview/first-app) and the dependency injection docs (https://learn.microsoft.com/en-us/aspnet/core/fundamentals/dependency-injection). if i did this again i would check my terminal path and lock package versions upfront. still wondering how ef core handles race conditions if two people try borrowing the last copy of a book at the exact same time.
 
 
 ## day 4 - level 3
 
-today i built the loan borrow and return logic, added query filtering and pagination on GET /api/books, and wired up global exception handling and logging. learned why wrapping borrow and return inside BeginTransactionAsync is important — if creating a loan record succeeds but updating AvailableCopies fails midway, the transaction rolls everything back so copy counts never go out of sync. also saw how IQueryable chains Where filters before ef core turns it into sql with Skip and Take, and how IExceptionHandler returns clean ProblemDetails json instead of leaking stack traces.
+built the loan borrow/return rules, book filtering + pagination, and global error handling today. wrapping borrow and return inside BeginTransactionAsync was the main thing i picked up — if creating the loan works but updating AvailableCopies fails, the transaction rolls both back so stock numbers dont get messed up. also used IQueryable to chain Where filters before Skip and Take hit sqlite, and set up IExceptionHandler so crashes return clean ProblemDetails json instead of stack traces.
 
-the hardest error was a couple of compiler errors while refactoring existing files for level 3. first i accidentially deleted DeleteAsync when updating GetAllAsync in BookService, which threw CS0535 because BookService no longer matched IBookService. right after that i added the GET /api/members/{id}/loans endpoint in MembersController before injecting ILoanService into its constructor, giving CS0103. running dotnet build showed the exact line numbers and fixed both quickly.
+got tripped up by two compiler errors while refactoring old files. when i updated GetAllAsync in BookService for pagination i accidentially deleted DeleteAsync, which threw CS0535 because it no longer matched IBookService. right after that i added the /members/{id}/loans route in MembersController before injecting ILoanService in the constructor, giving CS0103. checked the microsoft docs on ef core transactions and error handling while wiring this up, definitely going to update interfaces and constructors first next time before touching controllers.
 
-i used the microsoft learn ef core transactions docs (https://learn.microsoft.com/en-us/ef/core/saving/transactions) and the asp.net core error handling docs for IExceptionHandler (https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling). the transactions guide helped the most for keeping loan creation and stock updates atomic.
 
-if i started today again, i would update interfaces and constructor dependencies first before writing new controller routes so i dont hit partial build errors.
+## day 5 - level 4
 
-still a bit unsure about how sqlite handles write locks under heavy concurrent requests compared to postgres, and how to cleanly mock AppDbContext if i write unit tests in level 4.
+finished the two stretch goals today: the GET /api/loans/overdue report endpoint and 9 unit tests for LoanService using xunit and moq. learned the arrange-act-assert pattern, mocking ILogger with Moq, and giving each test its own in-memory database using Guid.NewGuid() so tests dont pollute each other's data.
+
+hit a weird issue when running the tests because ef core's in-memory database doesnt support real transactions, so BeginTransactionAsync in LoanService threw a warning/error. fixed it by ignoring InMemoryEventId.TransactionIgnoredWarning in DbContextOptionsBuilder (and remembered to pin Microsoft.EntityFrameworkCore.InMemory to 10.0.* this time). used the xunit cli docs (https://xunit.net/docs/getting-started/netcore/cmdline) and ef core testing docs (https://learn.microsoft.com/en-us/ef/core/testing/). would still like to try WebApplicationFactory later to test full http requests end to end instead of just calling service methods directly.
